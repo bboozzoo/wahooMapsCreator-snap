@@ -2,17 +2,25 @@ name: wahoomc
 title: wahooMapsCreator
 summary: Create up-to-date maps for your Wahoo device based on latest OSM data
 description: |
-  Downloads OpenStreetMap data and writes .map files for Wahoo BOLT / ROAM /
-  ELEMNT GPS computers.
+  wahooMapsCreator downloads OpenStreetMap data and writes .map files for
+  Wahoo BOLT / ROAM / ELEMNT GPS computers.
 
-  Ships a command line interface and a tkinter based GUI.
+  This snap packages the upstream wahooMapsCreator project with everything it
+  needs: a Python environment with GDAL, a JRE with Osmosis and the mapsforge
+  map-writer plugin, osmium, and the tkinter GUI stack.
 
-  The snap packaging is maintained separately at
-  https://github.com/bboozzoo/wahooMapsCreator-snap
+  It ships a command line interface (wahoomc.wahoomc cli) and a GUI
+  (wahoomc.wahoomc-gui).
+
+  Generated maps are written to ~/wahooMapsCreatorData. See the upstream
+  project page at https://github.com/treee111/wahooMapsCreator for usage
+  instructions, available options and how to copy the maps to the device.
 license: MIT
 contact: https://github.com/bboozzoo/wahooMapsCreator-snap/issues
 issues: https://github.com/bboozzoo/wahooMapsCreator-snap/issues
-source-code: https://github.com/treee111/wahooMapsCreator
+source-code:
+  - https://github.com/treee111/wahooMapsCreator
+  - https://github.com/bboozzoo/wahooMapsCreator-snap
 website: https://github.com/treee111/wahooMapsCreator
 
 base: core26
