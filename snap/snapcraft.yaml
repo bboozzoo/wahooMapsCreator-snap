@@ -114,6 +114,9 @@ parts:
              "$CRAFT_PRIME"/usr/lib/python3*/dist-packages/numpy* \
              "$CRAFT_PRIME"/usr/lib/python3*/dist-packages/osgeo*
       rm -f "$CRAFT_PRIME"/usr/bin/gdal*.py "$CRAFT_PRIME"/usr/bin/f2py*
+      # absolute symlink to the system truststore: external, so the store refuses
+      # it, and dangling anyway since ca-certificates-java's postinst never runs
+      rm -f "$CRAFT_PRIME"/usr/lib/jvm/java-26-openjdk-amd64/lib/security/cacerts
       # osmosis pulls in a default JRE on top of the staged one; keep only the
       # staged JDK (must match openjdk-26-jre-headless in stage-packages)
       find "$CRAFT_PRIME/usr/lib/jvm" -mindepth 1 -maxdepth 1 \
