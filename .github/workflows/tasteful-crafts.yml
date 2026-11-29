@@ -87,6 +87,20 @@ on:
         description: "Skip integration tests (spread)"
         required: false
         default: false
+      snapstore-channel:
+        type: string
+        description: "Snap store channel to publish to (e.g., latest/edge)"
+        required: true
+      github-environment:
+        type: string
+        description: "GitHub environment holding the store credentials secret"
+        required: false
+        default: ""
+      github-deployment:
+        type: boolean
+        description: "Whether the upload job should be marked as a deployment"
+        required: false
+        default: true
 
 jobs:
   discover-spread-systems:
@@ -187,3 +201,22 @@ jobs:
       spread-live: ${{ inputs.spread-live }}
       snap-artifact-name: snap-${{ needs.snapcraft-pack-amd64.outputs.arch }}
       snap-filename: ${{ needs.snapcraft-pack-amd64.outputs.snap-filename }}
+
+  # The environment named below must exist with a SNAPCRAFT_STORE_CREDENTIALS
+  # secret, exported with publishing/export-edge-credentials.sh.
+  snapcraft-upload:
+    name: snapcraft upload
+    # Never publish from pull requests. !failure() && !cancelled() also keeps
+    # this running when the spread job was skipped by skip-spread-tests.
+    if: ${{ !failure() && !cancelled() && github.event_name != 'pull_request' }}
+    needs: [snapcraft-pack-amd64, spread-amd64]
+    uses: ./.github/workflows/snapcraft-upload.yml
+    with:
+      artifact-pattern: snap-*
+      cache-host-snaps: ${{ inputs.cache-host-snaps }}
+      snapd-channel: ${{ inputs.snapd-channel }}
+      core26-channel: ${{ inputs.core26-channel }}
+      snapcraft-channel: ${{ inputs.snapcraft-channel }}
+      snapstore-channel: ${{ inputs.snapstore-channel }}
+      github-environment: ${{ inputs.github-environment || inputs.snapstore-channel }}
+      github-deployment: ${{ inputs.github-deployment }}

@@ -43,8 +43,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  snap-build-test:
+  snap-build-test-publish:
     uses: ./.github/workflows/tasteful-crafts.yml
+    # Branch builds go to latest/edge unless vars.SNAPCRAFT_CHANNEL says
+    # otherwise. The matching GitHub environment holds the
+    # SNAPCRAFT_STORE_CREDENTIALS secret.
     with:
       skip-spread-tests: ${{ inputs.skip-spread-tests || false }}
       spread-tasks: "tests/smoke/..."
+      snapstore-channel: ${{ vars.SNAPCRAFT_CHANNEL || 'latest/edge' }}

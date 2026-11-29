@@ -1,12 +1,14 @@
 ## CI
 
-Builds are triggered on push to `main`, `master`, `develop`, and on tags (`v*`).
+Builds run on push to `main`, `master` or `develop`, and on pull requests. The
+snap is amd64-only, built on `ubuntu-24.04`.
 
-- Branch builds publish to `latest/edge`
-- Tag builds publish to `latest/candidate`
+- Pull requests: build + spread smoke test, never published
+- Other pushes: build + spread, then publish to the store channel in
+  `vars.SNAPCRAFT_CHANNEL`, defaulting to `latest/edge`
 
-The CI builds for both amd64 and arm64 in parallel using GitHub-hosted runners
-(`ubuntu-24.04` and `ubuntu-24.04-arm`).
+Publishing is a separate `snapcraft upload` job that runs only after the build
+and the spread test succeeded, and only outside pull requests.
 
 ## Managing Snap Store credentials
 
@@ -34,8 +36,10 @@ Save the contents of each credential file as a secret named
 - `candidate-credentials` → `latest/candidate` environment
 - `stable-credentials` → `latest/stable` environment
 
-These environments can also have approval rules attached so that publishing
-or promotion requires manual review.
+The environment used for an upload is the store channel name, so the
+`latest/edge` environment is the one CI reads today. These environments can
+also have approval rules attached so that publishing or promotion requires
+manual review.
 
 ## Manual publishing
 
@@ -44,13 +48,13 @@ machine):
 
 ```bash
 snapcraft pack -v
-snapcraft upload --release latest/edge pi-coding-agent_*.snap
+snapcraft upload --release latest/edge wahoomc_*.snap
 ```
 
 To promote a revision between channels:
 
 ```bash
-snapcraft promote --from-channel=latest/candidate --to-channel=latest/stable pi-coding-agent
+snapcraft promote --from-channel=latest/candidate --to-channel=latest/stable wahoomc
 ```
 
 Or trigger the `snapcraft promote` GitHub Actions workflow (manual
