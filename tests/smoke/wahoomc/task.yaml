@@ -10,7 +10,8 @@ details: |
 execute: |
     # Verify the snap is installed and strictly confined.
     snap list | MATCH "wahoomc"
-    snap info wahoomc | MATCH "confinement: +strict"
+    # snap info hides the confinement field for locally installed snaps
+    MATCH 'confinement: strict' < /snap/wahoomc/current/meta/snap.yaml
 
     # removable-media is not auto-connected by design.
     snap connections wahoomc | awk '/removable-media/{print $3}' | MATCH '^-$'
@@ -37,7 +38,12 @@ execute: |
         'test -f /usr/share/osmosis/mapsforge-map-writer-*.jar'
 
     # The Python runtime: GUI stack, geospatial stack and PROJ data.
-    snap run --shell wahoomc.wahoomc -c \
-        '$SNAP/bin/python -c "import tkinter, geojson, shapely, requests; from osgeo import ogr; print(ogr.GetDriverCount() > 0)" | MATCH True'
-    snap run --shell wahoomc.wahoomc -c \
-        '$SNAP/bin/python -c "from osgeo import osr; srs = osr.SpatialReference(); srs.ImportFromEPSG(4326); print(srs.GetAttrValue(\"GEOGCS\"))" | MATCH WGS'
+    # MATCH is a spread helper and does not exist inside the snap shell, so the
+    # python output is matched here instead.
+    py_out=$(snap run --shell wahoomc.wahoomc -c \
+        '$SNAP/bin/python -c "import tkinter, geojson, shapely, requests; from osgeo import ogr; print(ogr.GetDriverCount() > 0)"')
+    echo "$py_out" | MATCH True
+
+    py_out=$(snap run --shell wahoomc.wahoomc -c \
+        '$SNAP/bin/python -c "from osgeo import osr; srs = osr.SpatialReference(); srs.ImportFromEPSG(4326); print(srs.GetAttrValue(\"GEOGCS\"))"')
+    echo "$py_out" | MATCH WGS
