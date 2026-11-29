@@ -14,8 +14,8 @@ on the host.
 
 ## Status
 
-The snap is `grade: devel` and **not yet published to the Snap Store**
-(the `wahoomc` name is not registered). Build it locally or grab the
+The snap is `grade: stable` and the `wahoomc` name is registered in the Snap
+Store, but nothing has been released yet. Build it locally or grab the
 artifact from a [Build](.github/workflows/build.yml) workflow run.
 
 ## Build and install
@@ -77,9 +77,10 @@ packs the snap with `snapcraft` and runs the spread smoke test
 Ubuntu 26.04 VM via [image-garden](https://github.com/canonical/image-garden).
 The built snap is attached to the run as an artifact.
 
-Snap Store publishing (upload to `latest/edge` on branch builds, promotion
-gates for candidate/stable) will be added once the `wahoomc` name is
-registered and the grade flips to `stable`.
+Releasing is manual for now. CI does not publish; upload a build with
+`snapcraft upload --release=edge wahoomc_*.snap`, and promote with
+`snapcraft release wahoomc <revision> <channel>` once a build has been
+smoke tested on a desktop.
 
 ## License
 

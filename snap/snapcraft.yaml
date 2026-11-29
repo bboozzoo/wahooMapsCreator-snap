@@ -17,7 +17,7 @@ website: https://github.com/treee111/wahooMapsCreator
 
 base: core26
 confinement: strict
-grade: devel
+grade: stable
 
 platforms:
   amd64:

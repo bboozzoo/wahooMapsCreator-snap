@@ -26,7 +26,7 @@ Packaging only — the upstream source is **not** vendored or forked here.
 - **Keep patches as patches.** They are snap-specific (plugin lookup paths, `--help` before setup); do not fork upstream code into this repo. If upstream merges one, delete it from `patches/`.
 - **`source-tag` version == `setup.cfg` version.** `override-build` derives the snap version from `setup.cfg`, which upstream keeps in sync with the release tag.
 - **amd64 only.** core26 stage-packages (`openjdk-26-jre-headless`, `python3.14-tk`) have no other architecture story; CI has no arm64 jobs. Do not add them without checking those packages exist.
-- **No store publishing yet.** `grade: devel`, the `wahoomc` name is unregistered. `snapcraft-upload.yml`/`snapcraft-promote.yml` were deliberately left out; CI stops at build + spread and attaches the `.snap` as an artifact.
+- **No store publishing in CI.** `grade: stable` and the `wahoomc` name is registered (owner `maciek-borzecki`), but no upload machinery is wired: `snapcraft-upload.yml`/`snapcraft-promote.yml` were deliberately left out. CI stops at build + spread and attaches the `.snap` as an artifact; releases are done by hand.
 
 ## Workflow files
 
