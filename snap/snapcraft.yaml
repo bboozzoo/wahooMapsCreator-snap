@@ -96,8 +96,14 @@ parts:
       - zip
     override-pull: |
       craftctl default
-      # snap-specific fixes, not (yet) upstream - see patches/
-      git apply "$CRAFT_PROJECT_DIR"/patches/*.patch
+      # snap-specific fixes, not (yet) upstream - see patches/.
+      # Patches are named instead of globbed on purpose: this script is part of
+      # the build cache key, so adding a patch here invalidates the cached pull.
+      # A glob would let a new patch go silently missing from the snap.
+      git apply \
+        "$CRAFT_PROJECT_DIR/patches/0001-wahoomc-search-system-paths-for-the-osmosis-mapwriter.patch" \
+        "$CRAFT_PROJECT_DIR/patches/0002-wahoomc-fail-cleanly-on-missing-subcommand-skip-setup-for-help.patch" \
+        "$CRAFT_PROJECT_DIR/patches/0003-wahoomc-treat-a-null-geofabrik-parent-as-no-parent.patch"
     override-build: |
       craftctl default
       craftctl set version="$(sed -n 's/^version *= *//p' setup.cfg)"
