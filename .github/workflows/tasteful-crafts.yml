@@ -75,28 +75,33 @@ on:
         description: Runner label for the amd64 snap build
         required: false
         default: ubuntu-24.04
+      pack-runs-on-arm64:
+        type: string
+        description: Runner label for the arm64 snap build
+        required: false
+        default: ubuntu-24.04-arm
       spread-runs-on:
         type: string
         description: Runner label for amd64 spread jobs
         required: false
         default: ubuntu-24.04
-      skip-spread-tests:
-        type: boolean
-        description: "Skip integration tests (spread)"
+      spread-runs-on-arm64:
+        type: string
+        description: Runner label for arm64 spread jobs
         required: false
-        default: false
+        default: ubuntu-24.04-arm
       snapstore-channel:
         type: string
         description: "Snap store channel to publish to (e.g., latest/edge)"
         required: true
       github-environment:
         type: string
-        description: "GitHub environment holding the store credentials secret"
+        description: "Deployment environment (defaults to latest/candidate for tags, latest/edge otherwise)"
         required: false
         default: ""
       github-deployment:
         type: boolean
-        description: "Whether the upload job should be marked as a deployment"
+        description: "Whether upload jobs should be marked as deployments"
         required: false
         default: true
       skip-spread-tests:
@@ -169,8 +174,6 @@ jobs:
           echo "spread-systems=$spread_systems" >> "$GITHUB_OUTPUT"
           echo "Spread systems: $spread_systems"
 
-  # The snap is amd64-only: upstream ships no other build story and the
-  # core26 stage-packages (openjdk-26, python3.14-tk) are amd64-only.
   snapcraft-pack-amd64:
     name: snapcraft (amd64)
     uses: ./.github/workflows/snapcraft-pack.yml
@@ -182,6 +185,18 @@ jobs:
       lxd-channel: ${{ inputs.lxd-channel }}
       snapcraft-channel: ${{ inputs.snapcraft-channel }}
       runs-on: ${{ inputs.pack-runs-on-amd64 }}
+
+  snapcraft-pack-arm64:
+    name: snapcraft (arm64)
+    uses: ./.github/workflows/snapcraft-pack.yml
+    with:
+      job-arch: arm64
+      cache-host-snaps: ${{ inputs.cache-host-snaps }}
+      snapd-channel: ${{ inputs.snapd-channel }}
+      core26-channel: ${{ inputs.core26-channel }}
+      lxd-channel: ${{ inputs.lxd-channel }}
+      snapcraft-channel: ${{ inputs.snapcraft-channel }}
+      runs-on: ${{ inputs.pack-runs-on-arm64 }}
 
   spread-amd64:
     name: spread (amd64) - ${{ matrix.spread-system }}
