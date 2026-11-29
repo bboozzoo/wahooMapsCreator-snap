@@ -97,6 +97,18 @@ jobs:
           path: ./snaps/
           merge-multiple: false
 
+      - name: Check store credentials are available
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        run: |
+          if [ -z "$SNAPCRAFT_STORE_CREDENTIALS" ]; then
+            echo "::error::SNAPCRAFT_STORE_CREDENTIALS is empty. Set it as a secret in the"
+            echo "::error::'${{ inputs.github-environment }}' environment (publishing/README.md)."
+            echo "::error::Secrets are read when a job starts, so a job already running"
+            echo "::error::will not see a secret added mid-run - re-run it afterwards."
+            exit 1
+          fi
+
       - name: Release to ${{ inputs.snapstore-channel }}
         env:
           # read here, not passed in: this job declares the environment that holds it
