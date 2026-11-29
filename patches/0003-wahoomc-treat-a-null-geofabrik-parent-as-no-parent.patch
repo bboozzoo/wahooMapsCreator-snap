@@ -1,0 +1,87 @@
+diff --git a/tests/test_constants_geofabrik.py b/tests/test_constants_geofabrik.py
+index 28eba77..1ce62dc 100644
+--- a/tests/test_constants_geofabrik.py
++++ b/tests/test_constants_geofabrik.py
+@@ -1,10 +1,13 @@
+ """
+ tests for the constants geofabrik & geofabrik file
+ """
++import json
+ import os
++import tempfile
+ import unittest
+ 
+ import geojson  # pylint: disable=import-error
++import mock
+ 
+ # import custom python packages
+ from wahoomc.downloader import Downloader
+@@ -36,6 +39,42 @@ class TestConstantsGeofabrik(unittest.TestCase):
+             id_no = entry.properties['id']
+             self.relevant_countries.append(id_no)
+ 
++    def test_null_parent_is_treated_as_no_parent(self):
++        """
++        top-level maps carry an explicit "parent": null - reading the file
++        must not put None into the sorted list of regions
++        """
++        def feature(id_no, parent):
++            properties = {'id': id_no,
++                          'urls': {'pbf': f'https://example.invalid/{id_no}.osm.pbf'}}
++            if parent is not None or id_no == 'europe':
++                properties['parent'] = parent
++            return {'type': 'Feature', 'properties': properties,
++                    'geometry': {'type': 'Polygon',
++                                 'coordinates': [[[0, 0], [1, 0], [1, 1], [0, 0]]]}}
++
++        with tempfile.NamedTemporaryFile('w', suffix='.json', encoding='utf8') as handle:
++            json.dump({'type': 'FeatureCollection',
++                       'features': [feature('europe', None), feature('malta', 'europe')]},
++                      handle)
++            handle.flush()
++
++            cached = (GeofabrikJson.raw_json, GeofabrikJson.geofabrik_overview,
++                      GeofabrikJson.geofabrik_region_overview, GeofabrikJson.geofabrik_regions)
++            # the geofabrik json is read once per process and cached on the class
++            (GeofabrikJson.raw_json, GeofabrikJson.geofabrik_overview,
++             GeofabrikJson.geofabrik_region_overview, GeofabrikJson.geofabrik_regions) = (None, {}, {}, [])
++            try:
++                with mock.patch('wahoomc.geofabrik_json.GEOFABRIK_PATH', handle.name):
++                    o_geofabrik_json = GeofabrikJson()
++            finally:
++                (GeofabrikJson.raw_json, GeofabrikJson.geofabrik_overview,
++                 GeofabrikJson.geofabrik_region_overview, GeofabrikJson.geofabrik_regions) = cached
++
++        self.assertEqual(['europe'], o_geofabrik_json.geofabrik_regions)
++        self.assertEqual(['europe'], list(o_geofabrik_json.geofabrik_region_overview))
++        self.assertNotIn('parent', o_geofabrik_json.geofabrik_overview['europe'])
++
+     def test_if_json_countries_exist_in_geofabrik(self):
+         """
+         go through all files in the wahoo_mc/resources/json directory
+diff --git a/wahoomc/geofabrik_json.py b/wahoomc/geofabrik_json.py
+index ede6ed1..7f0d021 100644
+--- a/wahoomc/geofabrik_json.py
++++ b/wahoomc/geofabrik_json.py
+@@ -56,16 +56,18 @@ class GeofabrikJson:
+             id_no = props['id']
+             pbf_url = props['urls']['pbf']
+ 
+-            try:
+-                parent = props['parent']
++            # Geofabrik lists top-level maps with an explicit "parent": null,
++            # so a null parent counts as no parent just like a missing key
++            parent = props.get('parent')
+ 
++            if parent is not None:
+                 geofabrik_overview[id_no] = {
+                     'parent': parent,
+                     'pbf_url': pbf_url,
+                     'geometry': feature.geometry}
+                 # Add the parent region of every map/region to the list of regions
+                 geofabrik_regions.add(parent)
+-            except KeyError:
++            else:
+                 geofabrik_overview[id_no] = {
+                     'pbf_url': pbf_url,
+                     'geometry': feature.geometry}

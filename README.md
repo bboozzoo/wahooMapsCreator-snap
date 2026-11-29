@@ -63,6 +63,10 @@ the snapcraft pull step:
 2. **Fail cleanly on a missing sub-command, skip setup for `--help`** —
    `--help` answers offline without creating user directories, a missing
    sub-command reports an argparse usage error instead of a traceback.
+3. **Treat a null Geofabrik parent as no parent** — Geofabrik lists
+   top-level maps with `"parent": null`, which upstream fed into a
+   `sorted()` call and crashed on; `wahoomc cli` stopped right after
+   downloading `geofabrik.json`.
 
 If a patch no longer applies after a tag bump, regenerate it against the
 new tag from the `bboozzoo/snap-package` branch of the fork (or drop it, if
