@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Canonical Ltd.
+# Adapted from https://github.com/canonical/pi-coding-agent-snap
+# (build + test only, no Snap Store publishing).
+name: Build
+
+on:
+  push:
+    branches: [ main, master, develop ]
+    paths:
+      - 'snap/**'
+      - 'patches/**'
+      - '.image-garden.mk'
+      - 'spread.yaml'
+      - 'tests/**'
+      - '.github/workflows/build.yml'
+      - '.github/workflows/tasteful-crafts.yml'
+      - '.github/workflows/snapcraft-pack.yml'
+      - '.github/workflows/spread.yml'
+      - '.github/actions/**'
+  pull_request:
+    paths:
+      - 'snap/**'
+      - 'patches/**'
+      - '.image-garden.mk'
+      - 'spread.yaml'
+      - 'tests/**'
+      - '.github/workflows/build.yml'
+      - '.github/workflows/tasteful-crafts.yml'
+      - '.github/workflows/snapcraft-pack.yml'
+      - '.github/workflows/spread.yml'
+      - '.github/actions/**'
+  workflow_dispatch:
+    inputs:
+      skip-spread-tests:
+        type: boolean
+        description: "Skip integration tests (spread) and only pack the snap."
+        default: false
+        required: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.head.ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  snap-build-test:
+    uses: ./.github/workflows/tasteful-crafts.yml
+    with:
+      skip-spread-tests: ${{ inputs.skip-spread-tests || false }}
+      spread-tasks: "tests/smoke/..."

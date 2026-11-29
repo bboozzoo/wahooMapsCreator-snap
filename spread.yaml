@@ -1,0 +1,49 @@
+# spread rejects uppercase letters in the project name
+project: wahoomc-snap
+
+backends:
+    garden:
+        type: adhoc
+        allocate: |
+            if [ -n "${SPREAD_HOST_PATH-}" ]; then
+                PATH="${SPREAD_HOST_PATH}"
+            fi
+            exec image-garden allocate --spread \
+               "$SPREAD_SYSTEM"."${SPREAD_ARCH:=$(uname -m)}"
+        discard: |
+            if [ -n "${SPREAD_HOST_PATH-}" ]; then
+                PATH="${SPREAD_HOST_PATH}"
+            fi
+            image-garden discard "$SPREAD_SYSTEM_ADDRESS"
+        systems:
+            - ubuntu-cloud-26.04:
+                  username: ubuntu
+                  password: ubuntu
+
+exclude:
+    - ".git/*"
+    - "*.qcow2*"
+
+path: /root/wahooMapsCreator-snap
+
+prepare: |
+    # Spread's file delivery preserves the uid from the git checkout, which
+    # is typically not root. Make the whole project tree root-owned.
+    chown -R root:root /root/wahooMapsCreator-snap
+
+    # Install the snap that was copied into the test environment.
+    snap install "$(ls ./wahoomc_*.snap | sort -r | head -n 1)" --dangerous
+
+debug-each: |
+    echo "Kernel and architecture:"
+    uname -a
+
+    echo "OS release info:"
+    cat /etc/os-release
+
+    echo "Installed snaps:"
+    snap list
+
+suites:
+    tests/smoke/:
+        summary: Smoke tests for the wahoomc snap

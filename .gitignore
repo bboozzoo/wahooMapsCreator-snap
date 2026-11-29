@@ -1,0 +1,31 @@
+# snap build artefacts
+*.snap
+*.snap.xdelta*
+/parts/
+/stage/
+/prime/
+/snap/.snapcraft/
+/snapcraft/
+
+# spread residue
+*.spread-reuse.yaml
+.image-garden/
+
+# image-garden VM artefacts
+*.qcow2
+*.qcow2.log
+*.status
+*.serial.log
+*.stderr.log
+*.stdout.log
+*.user-data
+*.meta-data
+*.seed.iso
+*.run
+*.lock
+*.efi-code.img
+*.efi-vars.img
+*.efi-code.x86_64.img
+*.efi-vars.x86_64.img
+/efi-code.x86_64.img
+/efi-vars.x86_64.img

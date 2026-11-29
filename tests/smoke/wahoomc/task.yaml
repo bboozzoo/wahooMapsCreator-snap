@@ -1,0 +1,43 @@
+summary: Smoke test for the wahoomc snap
+details: |
+    Verifies that the wahoomc snap installs under strict confinement,
+    that both entry points answer --help offline (no download, no user
+    directory created), that a missing sub-command fails with an argparse
+    usage error instead of a traceback, and that the bundled runtime
+    (Java, Osmosis with the mapsforge map-writer, osmium, GDAL/tkinter
+    Python stack) is complete.
+
+execute: |
+    # Verify the snap is installed and strictly confined.
+    snap list | MATCH "wahoomc"
+    snap info wahoomc | MATCH "confinement: +strict"
+
+    # removable-media is not auto-connected by design.
+    snap connections wahoomc | awk '/removable-media/{print $3}' | MATCH '^-$'
+
+    # --help must work offline and instantly: no download, no user dir.
+    snap run wahoomc.wahoomc --help 2>&1 | MATCH "usage:"
+    snap run wahoomc.wahoomc cli --help 2>&1 | MATCH "usage:"
+    test ! -e "$HOME/wahooMapsCreatorData"
+
+    # A missing sub-command is an argparse usage error, not a traceback.
+    if snap run wahoomc.wahoomc > missing-subcommand.txt 2>&1; then
+        echo "expected non-zero exit for a missing sub-command"
+        exit 1
+    fi
+    cat missing-subcommand.txt
+    MATCH "usage:" < missing-subcommand.txt
+    NOMATCH "Traceback" < missing-subcommand.txt
+    test ! -e "$HOME/wahooMapsCreatorData"
+    rm -f missing-subcommand.txt
+
+    # The bundled toolchain the map generation drives.
+    snap run --shell wahoomc.wahoomc -c 'command -v java osmosis osmium zip lzma'
+    snap run --shell wahoomc.wahoomc -c \
+        'test -f /usr/share/osmosis/mapsforge-map-writer-*.jar'
+
+    # The Python runtime: GUI stack, geospatial stack and PROJ data.
+    snap run --shell wahoomc.wahoomc -c \
+        '$SNAP/bin/python -c "import tkinter, geojson, shapely, requests; from osgeo import ogr; print(ogr.GetDriverCount() > 0)" | MATCH True'
+    snap run --shell wahoomc.wahoomc -c \
+        '$SNAP/bin/python -c "from osgeo import osr; srs = osr.SpatialReference(); srs.ImportFromEPSG(4326); print(srs.GetAttrValue(\"GEOGCS\"))" | MATCH WGS'

@@ -1,0 +1,79 @@
+diff --git a/tests/test_cli.py b/tests/test_cli.py
+index c272319..a827b36 100644
+--- a/tests/test_cli.py
++++ b/tests/test_cli.py
+@@ -2,6 +2,9 @@
+ tests for the python file
+ """
+ import os
++import subprocess
++import sys
++import tempfile
+ import unittest
+ 
+ # import custom python packages
+@@ -39,6 +42,21 @@ class TestCli(unittest.TestCase):
+ 
+         self.assertEqual(result, 0)
+ 
++    def test_setup_skipped_before_argparse_exits(self):
++        """
++        --help and a missing sub-command exit before any user directory
++        is created or anything is downloaded
++        """
++        for arguments, expected_returncode in ((['-h'], 0), ([], 2)):
++            with tempfile.TemporaryDirectory() as home_dir:
++                result = subprocess.run(
++                    [sys.executable, '-m', 'wahoomc'] + arguments,
++                    env=dict(os.environ, HOME=home_dir), capture_output=True,
++                    check=False)
++
++                self.assertEqual(expected_returncode, result.returncode)
++                self.assertEqual([], os.listdir(home_dir))
++
+ 
+ if __name__ == '__main__':
+     unittest.main()
+diff --git a/wahoomc/input.py b/wahoomc/input.py
+index d7a31f3..1939773 100644
+--- a/wahoomc/input.py
++++ b/wahoomc/input.py
+@@ -27,7 +27,8 @@ def process_call_of_the_tool():
+ 
+     subparsers = parser_top.add_subparsers(title='Choose mode',
+                                            description='choose the mode of using wahooMapsCreator. Either GUI or CLI.',
+-                                           help='sub-command help', dest='subparser_name')
++                                           help='sub-command help', dest='subparser_name',
++                                           metavar='{gui,cli}', required=True)
+ 
+     # create the parser for the "gui" command
+     parser_gui = subparsers.add_parser(  # pylint: disable=unused-variable
+diff --git a/wahoomc/main.py b/wahoomc/main.py
+index 0f51611..e6f64f1 100644
+--- a/wahoomc/main.py
++++ b/wahoomc/main.py
+@@ -5,6 +5,7 @@ executable file to create up-to-date map-files for the Wahoo ELEMNT and Wahoo EL
+ 
+ # import official python packages
+ import logging
++import sys
+ 
+ # import custom python packages
+ from wahoomc.input import process_call_of_the_tool, cli_init
+@@ -32,6 +33,16 @@ def run(run_level):
+     logging.basicConfig(format='%(levelname)s:%(message)s',
+                         level=logging.INFO)
+ 
++    # parse and exit early for --help or a missing sub-command, so that no
++    # download happens and no user directory is created before argparse
++    # prints help or a usage error
++    arguments = sys.argv[1:]
++    if not arguments or any(argument in ('-h', '--help') for argument in arguments):
++        if run_level == 'init':
++            cli_init()
++        else:
++            process_call_of_the_tool()
++
+     # initializing work directories needs to be the first call,
+     # because other setup stuff relies on that (breaking changes)
+     check_installed_version_against_latest_pypi()

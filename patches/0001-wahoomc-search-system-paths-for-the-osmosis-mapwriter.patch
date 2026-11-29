@@ -1,0 +1,355 @@
+diff --git a/tests/test_constants.py b/tests/test_constants.py
+index 8c6c5e8..ac93c00 100644
+--- a/tests/test_constants.py
++++ b/tests/test_constants.py
+@@ -2,13 +2,15 @@
+ tests for the downloader file
+ """
+ import os
++import tempfile
+ import unittest
+ import mock
+ 
+ 
+ from wahoomc.constants_functions import translate_tags_to_keep, \
+-    get_tag_wahoo_xml_path, TagWahooXmlNotFoundError
+-from wahoomc.constants import RESOURCES_DIR
++    get_tag_wahoo_xml_path, TagWahooXmlNotFoundError, \
++    get_map_writer_plugin_dirs, get_map_writer_plugin_path
++from wahoomc.constants import RESOURCES_DIR, USER_DIR, MAP_WRITER_PLUGIN_FILENAME
+ 
+ 
+ tags_universal_simple = {"TAGS_TO_KEEP_UNIVERSAL": {
+@@ -126,6 +128,56 @@ class TestTranslateTags(unittest.TestCase):
+         self.assertEqual(names_tags_win, transl_tags)
+ 
+ 
++class TestMapWriterPluginSearchPath(unittest.TestCase):
++    """
++    tests for the search path of the Osmosis mapwriter plugin
++    """
++
++    def test_dirs_default_order(self):
++        """
++        the system-wide location takes precedence over the user location
++        """
++        with mock.patch.dict(os.environ, {}, clear=True):
++            plugin_dirs = get_map_writer_plugin_dirs()
++
++        self.assertEqual('/usr/share/osmosis', plugin_dirs[0])
++        self.assertEqual(
++            os.path.join(USER_DIR, '.openstreetmap', 'osmosis', 'plugins'),
++            plugin_dirs[-1])
++
++    def test_dirs_override_first(self):
++        """
++        WAHOOMC_OSMOSIS_PLUGIN_DIR is searched first
++        """
++        with mock.patch.dict(os.environ, {'WAHOOMC_OSMOSIS_PLUGIN_DIR': '/opt/osmosis'}, clear=True):
++            plugin_dirs = get_map_writer_plugin_dirs()
++
++        self.assertEqual('/opt/osmosis', plugin_dirs[0])
++
++    def test_path_prefers_existing_plugin(self):
++        """
++        an existing plugin is returned even if it is not the highest precedence dir
++        """
++        with tempfile.TemporaryDirectory() as plugin_dir:
++            expected = os.path.join(
++                plugin_dir, MAP_WRITER_PLUGIN_FILENAME)
++            with open(expected, 'w', encoding='utf-8'):
++                pass
++
++            with mock.patch.dict(os.environ, {'WAHOOMC_OSMOSIS_PLUGIN_DIR': plugin_dir}, clear=True):
++                self.assertEqual(expected, get_map_writer_plugin_path())
++
++    def test_path_falls_back_to_user_dir(self):
++        """
++        without an existing plugin the user directory is the download target
++        """
++        with mock.patch.dict(os.environ, {'WAHOOMC_OSMOSIS_PLUGIN_DIR': '/nonexistent'}, clear=True):
++            self.assertEqual(
++                os.path.join(USER_DIR, '.openstreetmap', 'osmosis', 'plugins',
++                             MAP_WRITER_PLUGIN_FILENAME),
++                get_map_writer_plugin_path())
++
++
+ class TestTagWahooXML(unittest.TestCase):
+     """
+     tests for tag-wahoo xml file
+diff --git a/tests/test_downloader.py b/tests/test_downloader.py
+index c8b3ba5..900f12e 100644
+--- a/tests/test_downloader.py
++++ b/tests/test_downloader.py
+@@ -2,12 +2,13 @@
+ tests for the downloader file
+ """
+ import os
+-# import sys
+ import posixpath
++import tempfile
+ import unittest
+ import time
+ import shutil
+ import platform
++import mock
+ 
+ # import custom python packages
+ # sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+@@ -185,17 +186,15 @@ class TestDownloader(unittest.TestCase):
+         Test if macOS tooling files download is successful
+         """
+         if platform.system() != "Windows":
+-            path = os.path.join(str(constants.USER_DIR), '.openstreetmap', 'osmosis',
+-                                'plugins', 'mapsforge-map-writer-0.21.0-jar-with-dependencies.jar')
++            with tempfile.TemporaryDirectory() as plugin_dir:
++                path = os.path.join(
++                    plugin_dir, constants.MAP_WRITER_PLUGIN_FILENAME)
+ 
+-            if os.path.exists(path):
+-                os.remove(path)
++                with mock.patch("wahoomc.downloader.get_map_writer_plugin_path",
++                                return_value=path):
++                    download_tooling()
+ 
+-            self.assertFalse(os.path.exists(path))
+-
+-            download_tooling()
+-
+-            self.assertTrue(os.path.exists(path))
++                self.assertTrue(os.path.exists(path))
+ 
+     def test_map_writer_url_calculation(self):
+         """
+diff --git a/tests/test_setup.py b/tests/test_setup.py
+index 76de818..0a3bf14 100644
+--- a/tests/test_setup.py
++++ b/tests/test_setup.py
+@@ -4,13 +4,15 @@ tests for setup functions
+ import unittest
+ import platform
+ import os
++import tempfile
++import mock
+ from packaging.version import parse as parse_version
+ 
+ # import custom python packages
+ from wahoomc.setup_functions import is_program_installed, is_map_writer_plugin_installed, \
+     read_version_last_run
+ from wahoomc.constants_functions import get_tooling_win_path
+-from wahoomc.constants import USER_WAHOO_MC, VERSION
++from wahoomc.constants import USER_WAHOO_MC, VERSION, MAP_WRITER_PLUGIN_FILENAME
+ from wahoomc.file_directory_functions import write_json_file_generic
+ from wahoomc.downloader import get_latest_pypi_version
+ 
+@@ -56,6 +58,30 @@ class TestSetup(unittest.TestCase):
+ 
+         self.assertTrue(result)
+ 
++    def test_map_writer_plugin_installed(self):
++        """
++        tests, if the mapwriter plugin is found in the searched directories only
++        """
++        with tempfile.TemporaryDirectory() as plugin_dir:
++            with mock.patch("wahoomc.setup_functions.get_map_writer_plugin_dirs",
++                            return_value=[plugin_dir]):
++                self.assertFalse(is_map_writer_plugin_installed())
++
++            with open(os.path.join(plugin_dir, MAP_WRITER_PLUGIN_FILENAME), 'w',
++                      encoding='utf-8'):
++                pass
++            with mock.patch("wahoomc.setup_functions.get_map_writer_plugin_dirs",
++                            return_value=[plugin_dir]):
++                self.assertTrue(is_map_writer_plugin_installed())
++
++    def test_map_writer_plugin_installed_missing_dir(self):
++        """
++        tests, if a non-existing plugin directory is skipped
++        """
++        with mock.patch("wahoomc.setup_functions.get_map_writer_plugin_dirs",
++                        return_value=['/nonexistent/osmosis']):
++            self.assertFalse(is_map_writer_plugin_installed())
++
+ 
+ class TestConfigFile(unittest.TestCase):
+     """
+diff --git a/wahoomc/constants.py b/wahoomc/constants.py
+index e87a7c5..4e07d93 100644
+--- a/wahoomc/constants.py
++++ b/wahoomc/constants.py
+@@ -20,6 +20,11 @@ USER_TOOLING_WIN_DIR = os.path.join(USER_DL_DIR, 'tooling_win')
+ OSMOSIS_WIN_FILE_PATH = os.path.join(
+     USER_TOOLING_WIN_DIR, 'Osmosis', 'bin', 'osmosis.bat')
+ 
++# Osmosis mapwriter plugin - check for new versions here: https://github.com/mapsforge/mapsforge
++MAP_WRITER_PLUGIN_FILENAME = 'mapsforge-map-writer-0.21.0-jar-with-dependencies.jar'
++MAP_WRITER_PLUGIN_URL = ('https://repo1.maven.org/maven2/org/mapsforge/mapsforge-map-writer/'
++                         f'0.21.0/{MAP_WRITER_PLUGIN_FILENAME}')
++
+ # Python Package - wahooMapsCreator directory
+ WAHOO_MC_DIR = os.path.dirname(__file__)
+ RESOURCES_DIR = os.path.join(WAHOO_MC_DIR, 'resources')
+diff --git a/wahoomc/constants_functions.py b/wahoomc/constants_functions.py
+index 012b8e3..2aeabb8 100644
+--- a/wahoomc/constants_functions.py
++++ b/wahoomc/constants_functions.py
+@@ -12,7 +12,9 @@ import struct
+ from wahoomc.constants import RESOURCES_DIR
+ from wahoomc.constants import TOOLING_WIN_DIR
+ from wahoomc.constants import USER_CONFIG_DIR
++from wahoomc.constants import USER_DIR
+ from wahoomc.constants import USER_TOOLING_WIN_DIR
++from wahoomc.constants import MAP_WRITER_PLUGIN_FILENAME
+ from wahoomc.file_directory_functions import read_json_file_generic
+ 
+ log = logging.getLogger('main-logger')
+@@ -26,6 +28,37 @@ class TagsToKeepNotFoundError(Exception):
+     """Raised when the specified tags to keep .json file does not exist"""
+ 
+ 
++def get_map_writer_plugin_dirs():
++    """
++    directories searched for the Osmosis mapwriter plugin, highest precedence first
++    """
++    plugin_dirs = []
++
++    # explicit override, e.g. set by a package that bundles the plugin
++    if os.environ.get('WAHOOMC_OSMOSIS_PLUGIN_DIR'):
++        plugin_dirs.append(os.environ['WAHOOMC_OSMOSIS_PLUGIN_DIR'])
++
++    plugin_dirs.append('/usr/share/osmosis')
++    plugin_dirs.append(os.path.join(USER_DIR, '.openstreetmap', 'osmosis', 'plugins'))
++
++    return plugin_dirs
++
++
++def get_map_writer_plugin_path():
++    """
++    path of the Osmosis mapwriter plugin to use - first existing candidate wins.
++    If none exists, the lowest precedence (user writable) candidate is returned.
++    """
++    candidates = [os.path.join(plugin_dir, MAP_WRITER_PLUGIN_FILENAME)
++                  for plugin_dir in get_map_writer_plugin_dirs()]
++
++    for candidate in candidates:
++        if os.path.isfile(candidate):
++            return candidate
++
++    return candidates[-1]
++
++
+ def translate_tags_to_keep(name_tags=False, sys_platform='', use_repo=False):
+     """
+     translates the given tags to format of the operating system.
+diff --git a/wahoomc/downloader.py b/wahoomc/downloader.py
+index bed2d94..97547da 100644
+--- a/wahoomc/downloader.py
++++ b/wahoomc/downloader.py
+@@ -16,6 +16,7 @@ import requests
+ 
+ # import custom python packages
+ from wahoomc.constants_functions import get_tooling_win_path
++from wahoomc.constants_functions import get_map_writer_plugin_path
+ from wahoomc.geofabrik_json import GeofabrikJson
+ from wahoomc.timings import Timings
+ 
+@@ -26,6 +27,8 @@ from wahoomc.constants import GEOFABRIK_PATH
+ from wahoomc.constants import OSMOSIS_WIN_FILE_PATH
+ from wahoomc.constants import USER_TOOLING_WIN_DIR
+ from wahoomc.constants import USER_DIR
++from wahoomc.constants import MAP_WRITER_PLUGIN_FILENAME
++from wahoomc.constants import MAP_WRITER_PLUGIN_URL
+ 
+ log = logging.getLogger('main-logger')
+ 
+@@ -119,9 +122,6 @@ def download_tooling():
+ 
+     check here for new mapwriter plugin version: https://github.com/mapsforge/mapsforge
+     """
+-    map_writer_filename = 'mapsforge-map-writer-0.21.0-jar-with-dependencies.jar'
+-    mapwriter_plugin_url = 'https://search.maven.org/remotecontent?filepath=org/mapsforge/mapsforge-map-writer/0.21.0/' + map_writer_filename
+-
+     # Windows
+     if platform.system() == "Windows":
+         os.makedirs(USER_TOOLING_WIN_DIR, exist_ok=True)
+@@ -143,18 +143,22 @@ def download_tooling():
+         # until v0.48.3, the location c:\Users\<username>\wahooMapsCreatorData\Osmosis\lib\default worked
+         # since v0.49.0, the location c:\Users\<username>\AppData\Roaming\Openstreetmap\Osmosis\Plugins\ works
+         mapwriter_plugin_path = os.path.join(
+-            str(USER_DIR), 'AppData', 'Roaming', 'Openstreetmap', 'Osmosis', 'Plugins', map_writer_filename)
++            str(USER_DIR), 'AppData', 'Roaming', 'Openstreetmap', 'Osmosis', 'Plugins',
++            MAP_WRITER_PLUGIN_FILENAME)
+ 
+     # Non-Windows
+     else:
+-        mapwriter_plugin_path = os.path.join(
+-            str(USER_DIR), '.openstreetmap', 'osmosis', 'plugins', map_writer_filename)
++        mapwriter_plugin_path = get_map_writer_plugin_path()
+ 
+     if not os.path.isfile(mapwriter_plugin_path):
+         log.info('# Need to download Osmosis mapwriter plugin')
+         # create plugins directory
+-        os.makedirs(os.path.dirname(mapwriter_plugin_path), exist_ok=True)
+-        download_file(mapwriter_plugin_path, mapwriter_plugin_url)
++        try:
++            os.makedirs(os.path.dirname(mapwriter_plugin_path), exist_ok=True)
++        except OSError as error:
++            sys.exit(
++                f'! Cannot create directory for the Osmosis mapwriter plugin: {error}')
++        download_file(mapwriter_plugin_path, MAP_WRITER_PLUGIN_URL)
+ 
+     # download geofabrik json as this will be needed always
+     # because of the .json file replacement by geofabrik
+diff --git a/wahoomc/setup_functions.py b/wahoomc/setup_functions.py
+index 2b181f5..16a7311 100644
+--- a/wahoomc/setup_functions.py
++++ b/wahoomc/setup_functions.py
+@@ -8,14 +8,14 @@ import os
+ import logging
+ import platform
+ import shutil
+-from pathlib import Path
+ import sys
+ from packaging.version import parse as parse_version
+ 
+ # import custom python packages
+ from wahoomc.file_directory_functions import delete_everything_in_folder, write_json_file_generic, \
+     read_json_file_generic, copy_or_move_files_and_folder
+-from wahoomc.constants_functions import get_tooling_win_path, get_absolute_dir_user_or_repo
++from wahoomc.constants_functions import get_tooling_win_path, get_absolute_dir_user_or_repo, \
++    get_map_writer_plugin_dirs
+ from wahoomc.downloader import get_latest_pypi_version
+ 
+ from wahoomc.constants import GEOFABRIK_PATH, USER_TOOLING_WIN_DIR, USER_WAHOO_MC
+@@ -135,23 +135,20 @@ def is_program_installed(program):
+ 
+ def is_map_writer_plugin_installed():
+     """
+-    tests, if the mapwriter plugin is in the correct location
++    tests, if the mapwriter plugin is in one of the searched locations
+ 
+     Example filename for the map-writer-plugin
+     mapsforge-map-writer-master-20210527.154736-408-jar-with-dependencies.jar
+     downloaded on 01.10.2022: mapsforge-map-writer-0.18.0-jar-with-dependencies.jar
+     """
+-    map_writer_path = os.path.join(
+-        str(Path.home()), '.openstreetmap', 'osmosis', 'plugins')
+-
+-    # test if the file is there
+-    try:
+-        for file in os.listdir(map_writer_path):
+-            if "mapsforge-map-writer" in file:
++    for plugin_dir in get_map_writer_plugin_dirs():
++        try:
++            # any version of the plugin satisfies the requirement
++            if any('mapsforge-map-writer' in file for file in os.listdir(plugin_dir)):
+                 return True
+-    # if there is no file in the plugins directory
+-    except FileNotFoundError:
+-        pass
++        except OSError:
++            # missing, or unreadable under confinement (hidden home dot-dirs)
++            continue
+ 
+     return False
+ 
