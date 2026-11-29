@@ -1,7 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Canonical Ltd.
-# Adapted from https://github.com/canonical/pi-coding-agent-snap
-# (amd64 only, no Snap Store publishing - build + test only).
 name: tasteful crafts
 
 on:
@@ -101,6 +99,15 @@ on:
         description: "Whether the upload job should be marked as a deployment"
         required: false
         default: true
+      skip-spread-tests:
+        type: boolean
+        description: "Skip integration tests (spread) and proceed directly to publishing. Requires manual approval."
+        required: false
+        default: false
+    secrets:
+      publish-credentials:
+        description: "GitHub secret containing Snap Store credentials for publishing"
+        required: true
 
 jobs:
   discover-spread-systems:
@@ -202,14 +209,17 @@ jobs:
       snap-artifact-name: snap-${{ needs.snapcraft-pack-amd64.outputs.arch }}
       snap-filename: ${{ needs.snapcraft-pack-amd64.outputs.snap-filename }}
 
-  # The environment named below must exist with a SNAPCRAFT_STORE_CREDENTIALS
-  # secret, exported with publishing/export-edge-credentials.sh.
+  # Create GitHub environments that match the deployment target names used
+  # here (latest/edge for branch builds, latest/candidate for tag builds by
+  # default), then add an environment secret named
+  # SNAPCRAFT_STORE_CREDENTIALS. Export the secret value locally with:
+  # snapcraft export-login --snaps=<snap-name> --channels=<publish-channel> \
+  #   --acls=package_upload,package_release <token-name>
   snapcraft-upload:
     name: snapcraft upload
-    # Never publish from pull requests. !failure() && !cancelled() also keeps
-    # this running when the spread job was skipped by skip-spread-tests.
-    if: ${{ !failure() && !cancelled() && github.event_name != 'pull_request' }}
-    needs: [snapcraft-pack-amd64, spread-amd64]
+    # Only publish on pushes/tags, never on pull requests.
+    if: ${{ !failure() && github.event_name != 'pull_request' }}
+    needs: [snapcraft-pack-amd64, snapcraft-pack-arm64, spread-amd64]
     uses: ./.github/workflows/snapcraft-upload.yml
     with:
       artifact-pattern: snap-*
@@ -217,6 +227,8 @@ jobs:
       snapd-channel: ${{ inputs.snapd-channel }}
       core26-channel: ${{ inputs.core26-channel }}
       snapcraft-channel: ${{ inputs.snapcraft-channel }}
-      snapstore-channel: ${{ inputs.snapstore-channel }}
-      github-environment: ${{ inputs.github-environment || inputs.snapstore-channel }}
+      snapstore-channel: ${{ inputs.github-environment || (github.ref_type == 'tag' && 'latest/candidate' || 'latest/edge') }}
+      github-environment: ${{ inputs.github-environment || (github.ref_type == 'tag' && 'latest/candidate' || 'latest/edge') }}
       github-deployment: ${{ inputs.github-deployment }}
+    secrets:
+      publish-credentials: ${{ secrets.publish-credentials }}

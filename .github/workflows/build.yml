@@ -1,7 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Canonical Ltd.
-# Adapted from https://github.com/canonical/pi-coding-agent-snap
-# (build + test only, no Snap Store publishing).
 name: Build
 
 on:
@@ -13,11 +11,6 @@ on:
       - '.image-garden.mk'
       - 'spread.yaml'
       - 'tests/**'
-      - '.github/workflows/build.yml'
-      - '.github/workflows/tasteful-crafts.yml'
-      - '.github/workflows/snapcraft-pack.yml'
-      - '.github/workflows/spread.yml'
-      - '.github/actions/**'
   pull_request:
     paths:
       - 'snap/**'
@@ -25,11 +18,6 @@ on:
       - '.image-garden.mk'
       - 'spread.yaml'
       - 'tests/**'
-      - '.github/workflows/build.yml'
-      - '.github/workflows/tasteful-crafts.yml'
-      - '.github/workflows/snapcraft-pack.yml'
-      - '.github/workflows/spread.yml'
-      - '.github/actions/**'
   workflow_dispatch:
     inputs:
       skip-spread-tests:
@@ -45,10 +33,13 @@ concurrency:
 jobs:
   snap-build-test-publish:
     uses: ./.github/workflows/tasteful-crafts.yml
-    # Branch builds go to latest/edge unless vars.SNAPCRAFT_CHANNEL says
-    # otherwise. The matching GitHub environment holds the
-    # SNAPCRAFT_STORE_CREDENTIALS secret.
+    # Branch builds publish to vars.SNAPCRAFT_CHANNEL when set, otherwise to
+    # latest/edge. Tag builds publish to latest/candidate. Create matching
+    # GitHub environments and add an environment secret named
+    # SNAPCRAFT_STORE_CREDENTIALS to each one.
     with:
+      snapstore-channel: ${{ github.ref_type == 'tag' && 'latest/candidate' || vars.SNAPCRAFT_CHANNEL || 'latest/edge' }}
       skip-spread-tests: ${{ inputs.skip-spread-tests || false }}
       spread-tasks: "tests/smoke/..."
-      snapstore-channel: ${{ vars.SNAPCRAFT_CHANNEL || 'latest/edge' }}
+    secrets:
+      publish-credentials: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
